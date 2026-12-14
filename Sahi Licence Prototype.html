@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Sahi Licence Prototype</title>
+<meta name="claude:search" content="A prototype that asks a food business owner questions by Hinglish voice or text and shows the likely FSSAI registration or licence route, a checklist and a mock draft. A chat-style assistant with a decision panel.">
+<style>
+:root{--bg:#F6F4EE;--card:#fff;--ink:#1E1E28;--mut:#5c5c66;--line:#dedbd0;--acc:#FFD400;--blue:#1F4FBF;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#16161d;--card:#22222c;--ink:#f3f1ea;--mut:#b4b3bd;--line:#393947;--blue:#8fb0ff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#16161d;--card:#22222c;--ink:#f3f1ea;--mut:#b4b3bd;--line:#393947;--blue:#8fb0ff;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+header{grid-column:1/-1;border-bottom:4px solid var(--acc)}h1{margin:0;font-size:24px}h2{font-size:16px;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:16px}
+#chat{height:320px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.m{padding:8px 12px;border-radius:10px;border:1px solid var(--line);max-width:88%}.u{align-self:flex-end;background:var(--acc);color:#1E1E28}
+button,input,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+button{cursor:pointer}.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#t{flex:1;min-width:140px}
+.big{font-size:22px;font-weight:700;color:var(--blue)}.mut{color:var(--mut);font-size:13px}textarea{width:100%;height:220px}li{margin-bottom:4px}
+</style></head><body><main>
+<header><h1>Sahi Licence</h1><p class="mut">Prototype for one journey: new FSSAI application, one premises. Nothing is submitted or approved.</p></header>
+<div><section><h2>Talk or type</h2><div id="chat" aria-live="polite"></div>
+<div class="row"><button id="mic">🎤 Speak</button><input id="t" placeholder="e.g. namkeen banati hoon, 80 lakh" aria-label="Your message"><button id="send">Send</button></div>
+<p class="mut">Demo scenarios (run in order):</p><div class="row" id="chips"></div></section>
+<section><h2>Documents</h2><p class="mut">Pick a file to mark it available. Files are not opened, read or uploaded.</p>
+<p>Photo ID <input type="file" id="fid"></p><p>Premises proof <input type="file" id="fpr"></p></section></div>
+<div><section><h2>Decision pack</h2><div id="out"></div></section>
+<section><h2 id="dh">Mock draft</h2><textarea id="draft" readonly aria-label="Mock draft"></textarea></section>
+<section><h2>Audit log</h2><ol id="log" class="mut"></ol></section></div></main>
+<script>
+const $=i=>document.getElementById(i);
+let f,pending,last,hist;
+const acts={maker:'Food manufacturer (general)',caterer:'Caterer',miller:'Grain or pulse miller',retailer:'Retailer',restaurant:'Restaurant'};
+function reset(){f={act:null,turn:null,prop:null,cater:false,wants:false,id:false,premises:false};pending=last=hist=null;$('chat').innerHTML='';$('log').innerHTML='';render();say('Namaste! Aap kya food business karte hain, aur saal ka turnover kitna hai?')}
+function bubble(t,c){const d=document.createElement('div');d.className='m '+c;d.textContent=t;$('chat').append(d);$('chat').scrollTop=1e6}
+function say(t){bubble(t,'');try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='hi-IN';speechSynthesis.speak(u)}catch(e){}}
+function log(t){const l=document.createElement('li');l.textContent=t;$('log').append(l)}
+function money(n){return n>=1e7?'₹'+(+(n/1e7).toFixed(2))+' crore':'₹'+(+(n/1e5).toFixed(2))+' lakh'}
+function route(){
+ if(!f.act||f.turn==null||(f.act==='maker'&&!f.prop))return null;
+ let r,id,why;
+ if(f.prop==='yes'){r='Central';id='R1';why='Proprietary food: Central licence at any turnover'}
+ else if(f.turn>5e8){if(f.act==='miller'&&!f.cater){r='State';id='R2';why='Grain or pulse milling: State licence has no upper limit'}else{r='Central';id='R3';why='Turnover above ₹50 crore'}}
+ else if(f.act==='caterer'||f.cater){r='State';id='R4';why='Catering has no Registration tier'}
+ else if(f.turn>1.5e7){r='State';id='R5';why='Turnover above ₹1.5 crore, up to ₹50 crore'}
+ else{r='Registration';id='R6';why='Turnover up to ₹1.5 crore'}
+ return{r,id,why,name:r==='Registration'?'Basic Registration':r+' Licence',fee:{Registration:100,State:5000,Central:7500}[r]}
+}
+function parse(s){
+ const x=s.toLowerCase(),got=[];
+ const yes=/^\s*(haan|han|ha|yes|sahi|हाँ|हां|सही)(?![a-z])/.test(x),no=/^\s*(nahi|nahin|no|नहीं)(?![a-z])/.test(x);
+ if(pending&&pending.k==='turn'){if(yes){f.turn=pending.v;pending=null;return['turnover confirmed']}if(no){pending=null;say('Theek hai, turnover dobara batayiye.');return null}}
+ if(pending&&pending.k==='prop'){if(/pata nahi|not sure|पता नहीं/.test(x)){f.prop='unsure';pending=null;return['product category unsure']}if(yes||no){f.prop=yes?'yes':'no';pending=null;return['proprietary: '+f.prop]}}
+ if(/cater|कैटर/.test(x)){if(!f.act)f.act='caterer';else if(f.act!=='caterer')f.cater=true;got.push('catering')}
+ if(/mill|atta|dal |आटा/.test(x)){f.act='miller';got.push('milling')}
+ else if(/namkeen|manufactur|banati|banata|नमकीन/.test(x)&&!f.act){f.act='maker';got.push('manufacturer')}
+ else if(/restaurant|dhaba/.test(x)){f.act='restaurant';got.push('restaurant')}
+ else if(/retail|dukaan|shop|दुकान/.test(x)){f.act='retailer';got.push('retailer')}
+ if(/health mix|naya product|apna.*mix/.test(x)){f.prop='unsure';got.push('new mix, category unsure')}
+ if(/registration hi|sirf registration|only registration/.test(x)){f.wants=true;got.push('wants Registration')}
+ if(/premises|address proof/.test(x)&&/nahi|no |नहीं/.test(x)){f.premises=false;$('fpr').value='';got.push('premises proof missing')}
+ const m=x.replace(/,/g,'').match(/(\d+(?:\.\d+)?)\s*(crore|cr|करोड़|lakh|lac|लाख)/);
+ if(m){pending={k:'turn',v:+m[1]*(/^(cr|करोड़)/.test(m[2])?1e7:1e5)};got.push('turnover heard')}
+ return got
+}
+function next(){
+ if(pending&&pending.k==='turn')return say('Turnover '+money(pending.v)+', sahi hai? (haan / nahi)');
+ if(!f.act)return say('Aapka kaam kya hai: manufacturing, catering, milling, retail ya restaurant?');
+ if(f.turn==null)return say('Saal ka turnover kitna hai? Jaise "80 lakh".');
+ if(f.act==='maker'&&!f.prop){pending={k:'prop'};return say('Kya koi proprietary product hai, jiska standard category nahi hai? (haan / nahi / pata nahi)')}
+ const d=route();let t='Aapke facts ke hisaab se route: '+d.name+'. Kyunki: '+d.why+'.';
+ if(last&&last!==d.name)t='Route badal gaya: '+last+' se '+d.name+'. '+d.why+'.';
+ if(f.wants&&d.r!=='Registration')t+=' Aap basic Registration ke liye eligible nahi hain.';
+ if(f.prop==='unsure')t+=' Product category abhi unresolved hai. Ingredients aur claims authority se confirm karein; Central licence lag sakta hai.';
+ if(last!==d.name){hist=last;last=d.name}
+ say(t)
+}
+function render(){
+ const d=route();
+ if(!d){$('out').innerHTML='<p class="mut">Route not decided. Still needed: '+[!f.act&&'activity',f.turn==null&&'turnover',f.act==='maker'&&!f.prop&&'product category'].filter(Boolean).join(', ')+'.</p>';$('draft').value='';$('dh').textContent='Mock draft';return}
+ const unsure=f.prop==='unsure',lic=d.r!=='Registration';
+ const list=[['Photo ID',f.id?'Available':'Missing'],['Premises proof',f.premises?'Available':'Missing'],['List of food products',unsure?'Unresolved':'To prepare'],['Layout plan and food safety plan',lic?'Conditional: check for your activity':'Not applicable']];
+ const missing=list.filter(i=>/Missing|Unresolved/.test(i[1])).map(i=>i[0]);
+ $('out').innerHTML=`<div class="big">${unsure?'Provisional: ':''}${d.name}</div><p>${d.why}<br><span class="mut">Rule ${d.id} · government fee ₹${d.fee} a year · FSSAI order 13 Mar 2026 and FoSCoS eligibility table (1 Apr 2026)</span></p>${hist?'<p>Changed from: '+hist+'</p>':''}${f.wants&&lic?'<p><b>Requirement not met:</b> not eligible for Basic Registration.</p>':''}${f.cater&&f.act!=='caterer'?'<p><b>Confirm with authority:</b> how to combine two activities.</p>':''}<ul>${list.map(i=>'<li><b>'+i[0]+':</b> '+i[1]+'</li>').join('')}</ul><p class="mut">Indicative checklist. Verify against the current FSSAI form before use.</p>`;
+ $('dh').textContent=unsure?'Mock escalation note':'Mock application draft';
+ $('draft').value=`MOCK ONLY. NOT SUBMITTED.\n\n`+(unsure?`To: Food Safety licensing authority\nSubject: Clarification on product category\n\nI run a ${acts[f.act].toLowerCase()} business (turnover ${money(f.turn)}) and plan to make a new mix. Please confirm whether it is a standardised or proprietary food, and which licence applies.\nIngredients: [to fill]\nProduct claims: [to fill]`:`Application type: ${d.name}\nKind of business: ${acts[f.act]}${f.cater&&f.act!=='caterer'?' + Caterer':''}\nAnnual turnover: ${money(f.turn)}\nApplicant name: [to fill]\nPremises address: [to fill]\nProducts: [to fill]`)+`\n\nStatus: ${missing.length?'INCOMPLETE. Missing or unresolved: '+missing.join(', '):'Ready for owner review'}`
+}
+function handle(s){s=s.trim();if(!s)return;bubble(s,'u');const got=parse(s);if(got){log('"'+s+'" → '+(got.join(', ')||'no new fact'));next()}render();if(route())log('Route: '+route().name+' ('+route().id+')')}
+$('send').onclick=()=>{handle($('t').value);$('t').value=''};
+$('t').onkeydown=e=>{if(e.key==='Enter')$('send').onclick()};
+for(const[i,k]of[['fid','id'],['fpr','premises']])$(i).onchange=e=>{f[k]=!!e.target.files.length;log(k+' marked '+(f[k]?'available':'missing'));render()};
+[['Start: namkeen, 80 lakh','Namkeen banati hoon, turnover 80 lakh'],['Haan','haan'],['Nahi','nahi'],['Missing proof','Premises proof nahi hai'],['2 crore','Turnover 2 crore ho gaya'],['Wants Registration','2 crore hai, par registration hi chahiye'],['Health mix','Apna health mix bhi banaungi']].forEach(([a,b])=>{const e=document.createElement('button');e.textContent=a;e.onclick=()=>handle(b);$('chips').append(e)});
+const r=document.createElement('button');r.textContent='Reset';r.onclick=()=>{$('fid').value=$('fpr').value='';reset()};$('chips').append(r);
+$('mic').onclick=()=>{const S=window.SpeechRecognition||window.webkitSpeechRecognition;const fail=()=>say('Mic yahan available nahi hai. Type karein, ya file Chrome mein kholein.');if(!S)return fail();try{const g=new S();g.lang='en-IN';g.onresult=e=>handle(e.results[0][0].transcript);g.onerror=fail;g.start();bubble('Listening…','')}catch(e){fail()}};
+reset();
+</script></body></html>
